@@ -27,12 +27,12 @@ class VideoReceiver:
     async def receive_track(self, track):
         print("Track recu: " + track.kind)
         
-        thread = threading.Thread(target=self.display_thread)
-        thread.start()
+        #thread = threading.Thread(target=self.display_thread) Pas besoin de threading ici.
+        #thread.start()
         
-        while self.running:
+        while True: #self.running:
             try:
-                frame = await asyncio.wait_for(track.recv(), timeout=2.0)
+                frame = await asyncio.wait_for(track.recv(), timeout=5.0)
                 self.frame_count += 1
                 
                 img = frame.to_ndarray(format="rgb24")
@@ -49,7 +49,12 @@ class VideoReceiver:
                 print("Erreur: " + str(e))
                 break
         
-        thread.join()
+        #thread.join()
+            cv2.imshow("WebRTC Client", img)
+            
+            if cv2.waitKey(30) & 0xFF == ord('q'):
+                self.running = False
+
 
 async def run_client(server_ip, server_port):
     print(f"Connexion a {server_ip}:{server_port}")
@@ -59,11 +64,11 @@ async def run_client(server_ip, server_port):
     print("Signaling connecte")
     
     # Même configuration que le serveur
-    config = RTCConfiguration([
-        RTCIceServer("stun:stun.l.google.com:19302")
-    ])
+    #config = RTCConfiguration([
+    #    RTCIceServer("stun:stun.l.google.com:19302")
+    #])
     
-    pc = RTCPeerConnection(configuration=config)
+    pc = RTCPeerConnection()
     receiver = VideoReceiver()
     
     @pc.on("track")
@@ -72,11 +77,11 @@ async def run_client(server_ip, server_port):
             print("Track video recu")
             asyncio.create_task(receiver.receive_track(track))
     
-    @pc.on("iceconnectionstatechange")
-    async def on_ice():
-        print(f"ICE: {pc.iceConnectionState}")
-        if pc.iceConnectionState == "connected":
-            print("CONNECTE AU SERVEUR")
+    #@pc.on("iceconnectionstatechange")
+    #async def on_ice():
+    #    print(f"ICE: {pc.iceConnectionState}")
+    #    if pc.iceConnectionState == "connected":
+    #        print("CONNECTE AU SERVEUR")
     
     print("Attente offre...")
     offer = await signaling.receive()
@@ -86,12 +91,16 @@ async def run_client(server_ip, server_port):
     answer = await pc.createAnswer()
     await pc.setLocalDescription(answer)
     await signaling.send(answer)
-    print("Reponse envoyee")
     
-    print("Connecte - Attente video...")
-    
-    while receiver.running:
+    print("waiting for connection")
+    while pc.connectionState != "connected":
         await asyncio.sleep(1)
-    
-    await pc.close()
-    await signaling.close()
+
+    print("connected, waiting for frames")
+    await asyncio.sleep(100)
+
+    #while receiver.running:
+    #    await asyncio.sleep(1)
+    #
+    #await pc.close()
+    #await signaling.close()
